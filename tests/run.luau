@@ -3,6 +3,7 @@
 -- Fails the process (non-zero exit) on the first failed assertion.
 
 local WordleLogic = require("../src/shared/WordleLogic")
+local DailySchedule = require("../src/shared/DailySchedule")
 local Answers = require("../src/shared/Words/Answers")
 local ValidGuesses = require("../src/shared/Words/ValidGuesses")
 
@@ -67,6 +68,36 @@ for _, answer in Answers do
 	seen[answer] = true
 end
 assert(#Answers >= 60, "answer pool suspiciously small")
+passed += 1
+
+-- Daily schedule: deterministic, valid permutation, full-pool coverage.
+local SEED = 20260729
+local perm = DailySchedule.permutation(#Answers, SEED)
+local permSeen: { [number]: boolean } = {}
+for _, index in perm do
+	assert(index >= 1 and index <= #Answers, "permutation index out of range")
+	assert(not permSeen[index], "permutation repeats an index")
+	permSeen[index] = true
+end
+assert(#perm == #Answers, "permutation must cover the whole pool")
+passed += 1
+
+assert(
+	DailySchedule.wordForDay(Answers, SEED, 20666) == DailySchedule.wordForDay(Answers, SEED, 20666),
+	"same day must give the same word"
+)
+local cycleSeen: { [string]: boolean } = {}
+for day = 0, #Answers - 1 do
+	local word = DailySchedule.wordForDay(Answers, SEED, day)
+	assert(ValidGuesses[word] == true, "daily word must be a valid guess")
+	assert(not cycleSeen[word], ("word '%s' repeats within one cycle"):format(word))
+	cycleSeen[word] = true
+end
+assert(
+	DailySchedule.wordForDay(Answers, SEED, 0) == DailySchedule.wordForDay(Answers, SEED, #Answers),
+	"schedule must cycle after exhausting the pool"
+)
+assert(DailySchedule.dayNumber(86400 * 3 + 5, 86400) == 3, "dayNumber must floor UTC days")
 passed += 1
 
 print(("All %d test groups passed — %d answers, dictionary OK"):format(passed, #Answers))
