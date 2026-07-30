@@ -10,6 +10,7 @@ export type Header = {
 
 export type Callbacks = {
 	onModeSelected: (mode: string) -> (),
+	onStatsClicked: () -> (),
 }
 
 local Header = {}
@@ -80,6 +81,22 @@ function Header.new(parent: GuiObject, callbacks: Callbacks): Header
 
 	makeModeButton("daily", "Daily", 1)
 	makeModeButton("practice", "Practice", 2)
+
+	local statsButton = Instance.new("TextButton")
+	statsButton.Name = "StatsButton"
+	statsButton.AnchorPoint = Vector2.new(1, 0)
+	statsButton.Position = UDim2.fromScale(1, 0.02)
+	statsButton.Size = UDim2.fromScale(0.1, 0.42)
+	statsButton.BackgroundTransparency = 1
+	statsButton.Font = Theme.Font
+	statsButton.Text = "📊"
+	statsButton.TextColor3 = Theme.Colors.Text
+	statsButton.TextScaled = true
+	statsButton.Parent = root
+
+	statsButton.Activated:Connect(function()
+		callbacks.onStatsClicked()
+	end)
 
 	local status = Instance.new("TextLabel")
 	status.Name = "Status"
