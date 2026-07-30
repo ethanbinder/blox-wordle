@@ -19,10 +19,7 @@ local GameConfig = {
 	REMOTE_GET_STATE = "GetState",
 	REMOTE_GET_STATS = "GetStats",
 
-	-- Tile / letter evaluation states.
-	STATE_CORRECT = "correct", -- green: right letter, right spot
-	STATE_PRESENT = "present", -- yellow: right letter, wrong spot
-	STATE_ABSENT = "absent", -- gray: letter not in word
+	-- Tile states live in WordleLogic.States (kept dependency-free for tests).
 
 	-- Game modes.
 	MODE_DAILY = "daily",
