@@ -1,0 +1,69 @@
+{
+	"name": "BloxWordle",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"Shared": {
+				"$path": "src/shared"
+			}
+		},
+		"ServerScriptService": {
+			"Server": {
+				"$path": "src/server"
+			}
+		},
+		"StarterPlayer": {
+			"$className": "StarterPlayer",
+			"StarterPlayerScripts": {
+				"$className": "StarterPlayerScripts",
+				"Client": {
+					"$path": "src/client"
+				}
+			}
+		},
+		"Workspace": {
+			"$className": "Workspace",
+			"Baseplate": {
+				"$className": "Part",
+				"$properties": {
+					"Anchored": true,
+					"Size": [64, 1, 64],
+					"Position": [0, -0.5, 0],
+					"Color": [0.11, 0.11, 0.13],
+					"Material": "SmoothPlastic",
+					"TopSurface": "Smooth",
+					"BottomSurface": "Smooth",
+					"Locked": true
+				}
+			},
+			"SpawnLocation": {
+				"$className": "SpawnLocation",
+				"$properties": {
+					"Anchored": true,
+					"Size": [12, 1, 12],
+					"Position": [0, 0.5, 0],
+					"Color": [0.16, 0.16, 0.18],
+					"Material": "SmoothPlastic",
+					"TopSurface": "Smooth",
+					"Neutral": true,
+					"Duration": 0
+				}
+			}
+		},
+		"Lighting": {
+			"$className": "Lighting",
+			"$properties": {
+				"Ambient": [0.05, 0.05, 0.07],
+				"Brightness": 2,
+				"ClockTime": 0,
+				"Technology": "Future"
+			}
+		},
+		"SoundService": {
+			"$className": "SoundService",
+			"$properties": {
+				"RespectFilteringEnabled": true
+			}
+		}
+	}
+}
