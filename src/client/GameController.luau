@@ -9,9 +9,11 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
+local Sounds = require(script.Parent.Sounds)
 local Board = require(script.Parent.Ui.Board)
 local Header = require(script.Parent.Ui.Header)
 local Keyboard = require(script.Parent.Ui.Keyboard)
+local StatsModal = require(script.Parent.Ui.StatsModal)
 local Theme = require(script.Parent.Ui.Theme)
 local Toast = require(script.Parent.Ui.Toast)
 
@@ -32,6 +34,7 @@ local GameController = {}
 function GameController.start(playerGui: PlayerGui)
 	local startRoundRemote = Remotes.getFunction(GameConfig.REMOTE_START_ROUND)
 	local submitGuessRemote = Remotes.getFunction(GameConfig.REMOTE_SUBMIT_GUESS)
+	local getStatsRemote = Remotes.getFunction(GameConfig.REMOTE_GET_STATS)
 
 	-- Screen structure ------------------------------------------------------
 	local screen = Instance.new("ScreenGui")
@@ -84,8 +87,56 @@ function GameController.start(playerGui: PlayerGui)
 
 	local board = Board.new(boardArea)
 	local toast = Toast.new(background)
+	local statsModal = StatsModal.new(background)
 	local header: Header.Header
 	local keyboard: Keyboard.Keyboard
+
+	-- Tile-state rows of the finished daily round, kept for the share grid.
+	local lastDaily: { states: { { string } }, won: boolean, day: number }? = nil
+
+	local function buildShareText(): string?
+		if lastDaily == nil then
+			return nil
+		end
+		local daily = lastDaily :: { states: { { string } }, won: boolean, day: number }
+		local score = if daily.won then tostring(#daily.states) else "X"
+		local lines = {
+			("Blox Wordle #%d %s/%d"):format(
+				math.max(daily.day - LAUNCH_DAY + 1, 1),
+				score,
+				GameConfig.MAX_GUESSES
+			),
+			"",
+		}
+		for _, rowStates in daily.states do
+			local row = ""
+			for _, state in rowStates do
+				row ..= if state == "correct"
+					then "🟩"
+					elseif state == "present" then "🟨"
+					else "⬛"
+			end
+			table.insert(lines, row)
+		end
+		return table.concat(lines, "\n")
+	end
+
+	local function openStats()
+		task.spawn(function()
+			local ok, stats = pcall(function()
+				return getStatsRemote:InvokeServer()
+			end)
+			if not ok or stats == nil then
+				warn("[BloxWordle] GetStats failed:", stats)
+				toast.show("Stats unavailable right now", 2)
+				return
+			end
+			statsModal.open(stats, {
+				shareText = buildShareText(),
+				showCountdown = true,
+			})
+		end)
+	end
 
 	local function statusText(day: number?): string
 		if mode == GameConfig.MODE_DAILY and day ~= nil then
@@ -98,9 +149,11 @@ function GameController.start(playerGui: PlayerGui)
 
 	local function finishMessages()
 		if won then
+			Sounds.win()
 			board.bounceRow(currentRow - 1)
 			toast.show(WIN_MESSAGES[math.clamp(currentRow - 1, 1, #WIN_MESSAGES)], 3)
 		else
+			Sounds.lose()
 			toast.show("So close! Better luck next time.", 3)
 		end
 		if mode == GameConfig.MODE_PRACTICE then
@@ -110,6 +163,9 @@ function GameController.start(playerGui: PlayerGui)
 		end
 	end
 
+	local currentDayNumber: number? = nil
+	local rowStates: { { string } } = {}
+
 	local function applySnapshot(snapshot: { [string]: any })
 		mode = snapshot.mode
 		finished = snapshot.finished
@@ -117,6 +173,12 @@ function GameController.start(playerGui: PlayerGui)
 		currentGuess = ""
 		currentRow = #snapshot.guesses + 1
 		revealing = false
+		currentDayNumber = snapshot.day
+		rowStates = snapshot.states
+
+		if mode == GameConfig.MODE_DAILY and finished and snapshot.day ~= nil then
+			lastDaily = { states = snapshot.states, won = won, day = snapshot.day }
+		end
 
 		board.reset()
 		keyboard.reset()
@@ -152,6 +214,7 @@ function GameController.start(playerGui: PlayerGui)
 
 	local function submitGuess()
 		if #currentGuess < GameConfig.WORD_LENGTH then
+			Sounds.invalid()
 			toast.show("Not enough letters")
 			board.shakeRow(currentRow)
 			return
@@ -173,6 +236,7 @@ function GameController.start(playerGui: PlayerGui)
 		if result.ok ~= true then
 			revealing = false
 			if result.error == "not-in-dictionary" then
+				Sounds.invalid()
 				toast.show("Not in word list")
 				board.shakeRow(guessRow)
 			elseif result.error == "round-over" or result.error == "no-round" then
@@ -186,11 +250,17 @@ function GameController.start(playerGui: PlayerGui)
 		won = result.won
 		currentGuess = ""
 		currentRow = guessRow + 1
+		table.insert(rowStates, result.states)
+		Sounds.reveal()
 
 		board.revealRow(guessRow, result.states, true, function()
 			keyboard.applyGuess(submitted, result.states)
 			revealing = false
 			if finished then
+				if mode == GameConfig.MODE_DAILY and currentDayNumber ~= nil then
+					lastDaily = { states = rowStates, won = won, day = currentDayNumber :: number }
+					task.delay(2.2, openStats)
+				end
 				if not won and result.answer ~= nil then
 					toast.show(("The word was %s"):format(string.upper(result.answer)), 4)
 					if mode == GameConfig.MODE_PRACTICE then
@@ -210,6 +280,7 @@ function GameController.start(playerGui: PlayerGui)
 		if finished or revealing or #currentGuess >= GameConfig.WORD_LENGTH then
 			return
 		end
+		Sounds.keyClick()
 		currentGuess ..= string.lower(letter)
 		board.setLetter(currentRow, #currentGuess, letter)
 	end
@@ -244,6 +315,7 @@ function GameController.start(playerGui: PlayerGui)
 			end
 			task.spawn(startRound, selectedMode)
 		end,
+		onStatsClicked = openStats,
 	})
 
 	keyboard = Keyboard.new(keyboardArea, {
