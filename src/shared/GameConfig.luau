@@ -16,7 +16,6 @@ local GameConfig = {
 	REMOTES_FOLDER = "Remotes",
 	REMOTE_SUBMIT_GUESS = "SubmitGuess",
 	REMOTE_START_ROUND = "StartRound",
-	REMOTE_GET_STATE = "GetState",
 	REMOTE_GET_STATS = "GetStats",
 
 	-- Tile states live in WordleLogic.States (kept dependency-free for tests).

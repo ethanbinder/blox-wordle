@@ -1,12 +1,18 @@
 --!strict
--- Server bootstrap. Game services land in the next PRs of the stack.
+-- Server bootstrap.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
+local StatsService = require(script.StatsService)
+local GameService = require(script.GameService)
+
+StatsService.init()
+GameService.init()
+
 print(
-	("[BloxWordle] Server booted — %d-letter words, %d guesses"):format(
+	("[BloxWordle] Server ready — %d-letter words, %d guesses"):format(
 		GameConfig.WORD_LENGTH,
 		GameConfig.MAX_GUESSES
 	)
