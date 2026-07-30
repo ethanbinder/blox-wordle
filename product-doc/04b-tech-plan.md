@@ -1,40 +1,39 @@
 ---
-title: Blox Wordle — PR 3: server-authoritative game services
+title: Blox Wordle — PR 4: client UI
 author: Ethan Binder
 date: 2026-07-29
 ---
 
-# Tech Plan: Blox Wordle — server game services (PR 3 of 5)
+# Tech Plan: Blox Wordle — client UI (PR 4 of 5)
 
 **Author**: Ethan Binder
 
-**Objective**: Ship the server-authoritative round lifecycle (Daily + Practice), remote API, and persistent stats/streaks so the client UI (PR 4) has a complete, exploit-safe backend.
+**Objective**: Ship the full playable interface — board, keyboard, animations, mode switching — on top of the PR 3 remote API, entirely in code so it stays reviewable.
 
-**PRD & Design Link**: N/A — game spec agreed in session; key constraint: the answer must never replicate to the client mid-round.
+**PRD & Design Link**: N/A — visual spec: classic Wordle dark theme (green/yellow/gray tiles) with a Roblox-red accent; must work with mouse, touch, and physical keyboard.
 
 ---
 
 ## Problem Statement
 
-Wordle is trivially cheatable if the answer reaches the client, and a daily puzzle needs a replay lock plus streak/stat persistence. All game state, validation, and evaluation must therefore live on the server behind a small remote API.
+The backend can run rounds but players have no way to play: the game needs a responsive 6×5 board with Wordle's signature feedback animations (typing pop, flip reveal, invalid-word shake, win bounce), an on-screen QWERTY keyboard with letter-state coloring, and Daily/Practice switching.
 
 ## Changes Made
 
-- `src/shared/DailySchedule.luau` — pure deterministic scheduling: own LCG + Fisher–Yates permutation (no Roblox `Random`, so the schedule is platform-stable forever), `dayNumber`, `wordForDay` cycling the shuffled pool.
-- `src/shared/Remotes.luau` — shared RemoteFunction accessor (server creates, client waits).
-- `src/server/GameService.luau` — `StartRound` (daily restore/lock via persisted progress, practice reroll), `SubmitGuess` (type/length/alpha/dictionary validation, rate limit, evaluation, round finish), `GetStats`; answer included in responses only after the round ends.
-- `src/server/StatsService.luau` — DataStore-backed stats (played, wins, guess distribution, streak/max streak, daily progress) with session cache, retrying saves, `PlayerRemoving` + `BindToClose` flushes, and a session-only fallback when DataStores are unavailable.
-- `src/server/init.server.luau` — boots both services.
-- `src/shared/GameConfig.luau` — dropped the unused `REMOTE_GET_STATE` constant.
-- `tests/run.luau` — DailySchedule tests: permutation validity, determinism, full-pool coverage without repeats within a cycle, cycling behavior, `dayNumber` flooring.
+- `src/client/Ui/Theme.luau` — palette (classic Wordle tile colors + Roblox-red accent), fonts, animation timings, `colorForState`.
+- `src/client/Ui/Board.luau` — 6×5 grid (UIGridLayout + aspect constraint); typing pop, sequential flip reveal (instant path for restored boards), row shake, staggered win bounce, reset.
+- `src/client/Ui/Keyboard.luau` — three-row QWERTY with ENTER/⌫, per-letter best-state coloring (correct > present > absent, never downgrades).
+- `src/client/Ui/Header.luau` — "BLOX WORDLE" title, Daily/Practice toggle, status line ("Daily #N — everyone gets the same word").
+- `src/client/Ui/Toast.luau` — transient messages with fade-out and generation guard against overlapping shows.
+- `src/client/GameController.luau` — screen layout (scale-based + aspect ratio, mobile-friendly), round state machine, remote calls in pcall, physical keyboard input (A–Z/Return/Backspace with `gameProcessedEvent` guard), daily-board restore, practice replay via Enter.
+- `src/client/init.client.luau` — boots the controller.
 
 ## Testing
 
-- `lune run tests/run.luau` — 13 test groups pass (new DailySchedule coverage included).
-- `stylua --check src tests`, `selene src`, `rojo build` pass locally; CI runs all four.
-- Full gameplay verification happens in Studio once the UI lands (PR 4): daily lock across rejoin, practice reroll, stats persistence.
+- `stylua --check src tests`, `selene src`, `lune run tests/run.luau` (13 groups), `rojo build` all pass locally; CI runs the same.
+- Manual verification in Studio Play Solo happens at the end of the stack (PR 5 hand-off): typing/enter/backspace on both keyboards, invalid-word shake + toast, flip reveal colors, win bounce, lose reveals answer, daily restore after rejoin, practice reroll.
 
 ## Risks
 
-- Daily completion saves immediately on finish; a DataStore outage at that moment falls back to retries and, at worst, a replayable daily for that player — acceptable failure mode.
-- `MIN_GUESS_INTERVAL` (0.2s) is light anti-spam, not full rate limiting; fine for a puzzle game's remote surface.
+- UI is scale-based with aspect constraints rather than pixel-perfect breakpoints; extreme aspect ratios (very wide phones) may show letterboxing — acceptable for v1.
+- `LAUNCH_DAY = 20664` (2026-07-29 UTC) anchors the "Daily #N" label; purely cosmetic if wrong by a day.

@@ -1,13 +1,11 @@
 --!strict
--- Client bootstrap. UI lands in PR 4 of the stack.
+-- Client bootstrap.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 
-local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
+local GameController = require(script.GameController)
 
-print(
-	("[BloxWordle] Client booted — grid %dx%d"):format(
-		GameConfig.MAX_GUESSES,
-		GameConfig.WORD_LENGTH
-	)
-)
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+
+GameController.start(playerGui)
