@@ -1,39 +1,38 @@
 ---
-title: Blox Wordle — PR 1: Rojo project scaffold
+title: Blox Wordle — PR 2: core Wordle logic and word lists
 author: Ethan Binder
 date: 2026-07-29
 ---
 
-# Tech Plan: Blox Wordle — Rojo project scaffold (PR 1 of 5)
+# Tech Plan: Blox Wordle — core logic + word lists (PR 2 of 5)
 
 **Author**: Ethan Binder
 
-**Objective**: Stand up the file-based Roblox project so the Wordle gameplay stack (logic → server → UI → polish) can ship as small, reviewable PRs with CI enforcement.
+**Objective**: Ship the pure, fully-tested Wordle evaluation engine and the word data (curated Roblox answers + permissive guess dictionary) that the server (PR 3) and UI (PR 4) build on.
 
-**PRD & Design Link**: N/A — game spec agreed in session: classic 5-letter/6-guess Wordle rules, Roblox-themed answers, Daily + Practice modes, server-authoritative evaluation.
+**PRD & Design Link**: N/A — game spec agreed in session: classic 5-letter/6-guess rules with NYT duplicate-letter behavior; answers are Roblox-themed; any common English 5-letter word is a legal guess.
 
 ---
 
 ## Problem Statement
 
-Roblox games are normally built as opaque binary place files inside Studio, which can't be code-reviewed or CI-checked. We need a Rojo-based repo layout so every subsequent PR in the Blox Wordle stack is plain Luau text with lint, format, and build checks.
+The game needs a correct, dependency-free implementation of Wordle's tile-evaluation rules (greens first, then yellows consuming remaining letter counts left-to-right) plus its word data, testable outside Roblox so CI can gate regressions.
 
 ## Changes Made
 
-- `default.project.json` — Rojo DataModel mapping (`src/shared` → ReplicatedStorage.Shared, `src/server` → ServerScriptService.Server, `src/client` → StarterPlayerScripts.Client) plus a minimal dark-themed world (baseplate, spawn, night lighting) since the game is UI-only.
-- `src/shared/GameConfig.luau` — frozen config table: word length, max guesses, daily-seed constants, remote names, tile-state and mode enums.
-- `src/server/init.server.luau`, `src/client/init.client.luau` — bootstrap scripts (services/UI land in PRs 3–4).
-- `rokit.toml` — pinned toolchain (Rojo 7.7.0, StyLua 2.5.2, Selene 0.31.0).
-- `selene.toml`, `stylua.toml` — lint/format config (Roblox std, tabs, 100 cols).
-- `.github/workflows/ci.yml` — CI: StyLua check, Selene lint, Rojo build on every PR.
-- `CLAUDE.md`, `README.md` — commands, conventions, release process, Studio publish steps.
+- `src/shared/WordleLogic.luau` — pure `evaluate(guess, answer) → {TileState}` with the NYT duplicate-letter rule, `isWin`, and the canonical `States` enum. Zero requires so it loads in both Roblox and Lune.
+- `src/shared/Words/Answers.luau` — 70 curated 5-letter Roblox answers (games, memorabilia, community slang), each with a why-it's-Roblox comment.
+- `src/shared/Words/ValidGuesses.luau` — generated dictionary of 12,754 accepted guesses (5-letter words from `/usr/share/dict/words`, naive s-plurals, all answers) parsed into a set at require time.
+- `scripts/gen-valid-guesses.mjs` — reproducible generator for the dictionary file.
+- `tests/run.luau` — Lune test suite: duplicate-letter cases (single/double answer letters, green-consumes-copy), case-insensitivity, `isWin`, and answer-pool integrity (length, lowercase, uniqueness, dictionary membership).
+- `src/shared/GameConfig.luau` — removed tile-state constants; `WordleLogic.States` is the single source of truth.
+- `rokit.toml` / `.github/workflows/ci.yml` — added Lune 0.10.5 and a CI test step.
 
 ## Testing
 
-- Local: `stylua --check src`, `selene src`, and `rojo build --output BloxWordle.rbxlx` all pass.
-- CI runs the same three checks on the PR.
+- `lune run tests/run.luau` — all 11 test groups pass (tile-state tables verified by hand against NYT rules).
+- `stylua --check src tests`, `selene src`, `rojo build` all pass locally; CI runs the same plus the new test step.
 
 ## Risks
 
-- `CompeyDev/setup-rokit` pins the CI toolchain from `rokit.toml`; if the action breaks, CI can fall back to downloading release binaries directly.
-- `DAILY_SHUFFLE_SEED` must never change after launch or the daily-word schedule reshuffles for all players.
+- The guess dictionary is intentionally permissive (naive plurals include some junk words); this only loosens the "not in word list" rejection, never the curated answer pool.
